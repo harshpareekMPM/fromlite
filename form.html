@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Response Form — Forms Lite Pro v3</title>
+  <style>
+    body {
+      font-family: system-ui, Segoe UI, Roboto, Arial;
+      margin: 24px;
+    }
+    .box {
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      padding: 16px;
+      max-width: 600px;
+      margin: auto;
+    }
+    .sec-title {
+      font-weight: bold;
+      margin-top: 20px;
+      font-size: 16px;
+      color: #222;
+    }
+    form > * {
+      display: block;
+      width: 100%;
+      margin-bottom: 12px;
+    }
+    label {
+      font-weight: 500;
+      margin-top: 8px;
+    }
+    input,
+    select,
+    textarea {
+      padding: 8px;
+      font-size: 14px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      box-sizing: border-box;
+    }
+    textarea {
+      resize: vertical;
+    }
+    .btn {
+      background: #111;
+      color: white;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1 id="title">Loading...</h1>
+    <form id="liveForm"></form>
+    <button class="btn" onclick="submitForm(event)">Submit</button>
+  </div>
+
+<script>
+const API = "http://localhost:8001";
+const slug = new URLSearchParams(location.search).get("slug");
+
+async function load() {
+  const res = await fetch(`${API}/api/forms/${slug}`);
+  const schema = await res.json();
+  render(schema);
+}
+
+function el(tag, a = {}, c = []) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(a)) {
+    if (k === "class") e.className = v;
+    else e.setAttribute(k, v);
+  }
+  (Array.isArray(c) ? c : [c]).forEach(x =>
+    typeof x === "string"
+      ? e.appendChild(document.createTextNode(x))
+      : e.appendChild(x)
+  );
+  return e;
+}
+
+function render(s) {
+  document.getElementById("title").textContent = s.title;
+  const f = document.getElementById("liveForm");
+  f.innerHTML = "";
+  (s.sections || []).forEach(sec => {
+    f.appendChild(el("div", { class: "sec-title" }, [sec.title]));
+    (sec.fields || []).forEach(fd => {
+      f.appendChild(el("label", {}, [fd.label + (fd.required ? " *" : "")]));
+      let inp;
+      if (fd.type === "textarea") inp = el("textarea", { name: fd.key, rows: "3" });
+      else if (fd.type === "select") {
+        inp = el("select", { name: fd.key });
+        (fd.options || []).forEach(o => inp.appendChild(el("option", { value: o }, [o])));
+      } else if (fd.type === "file") inp = el("input", { type: "file", name: fd.key });
+      else inp = el("input", { type: fd.type, name: fd.key, placeholder: fd.label });
+      if (fd.required) inp.required = true;
+      f.appendChild(inp);
+    });
+  });
+}
+
+async function submitForm(e) {
+  e.preventDefault();
+  const fd = new FormData(document.getElementById("liveForm"));
+  const res = await fetch(`${API}/api/forms/${slug}/submit`, { method: "POST", body: fd });
+  if (!res.ok) {
+    const j = await res.json();
+    alert(j.detail || res.statusText);
+    return;
+  }
+  alert("Submitted ✅");
+  document.getElementById("liveForm").reset();
+}
+
+load();
+</script>
+</body>
+</html>

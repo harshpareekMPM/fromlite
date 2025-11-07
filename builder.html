@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Form Builder — Forms Lite Pro v3</title>
+  <style>
+    body {
+      font-family: system-ui, Segoe UI, Roboto, Arial;
+      margin: 24px;
+    }
+    .box {
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      padding: 20px;
+      max-width: 800px;
+      margin: auto;
+    }
+    form > * {
+      display: block;
+      width: 100%;
+      margin-bottom: 12px;
+    }
+    label {
+      font-weight: 500;
+      margin-top: 8px;
+      display: block;
+    }
+    input,
+    select,
+    textarea,
+    button {
+      padding: 8px;
+      font-size: 14px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      box-sizing: border-box;
+      width: 100%;
+    }
+    .section {
+      border: 2px dashed #bbb;
+      padding: 16px;
+      margin-bottom: 20px;
+      border-radius: 10px;
+      background: #f9f9ff;
+    }
+    .section-title {
+      font-weight: bold;
+      margin-bottom: 10px;
+      font-size: 15px;
+      color: #222;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr 2fr auto;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .btn {
+      background: #111;
+      color: white;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 15px;
+      margin-right: 6px;
+    }
+    .btn.secondary {
+      background: #eee;
+      color: #111;
+    }
+    hr {
+      border: none;
+      height: 1px;
+      background: #eee;
+      margin: 16px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Form Builder</h1>
+    <label>Builder Key</label>
+    <input id="builderKey" placeholder="your-builder-key" />
+
+    <label>Form Slug</label>
+    <input id="slug" placeholder="e.g. feedback-form" />
+
+    <label>Form Title</label>
+    <input id="title" placeholder="e.g. Feedback Form" />
+
+    <div id="sections"></div>
+    <button class="btn secondary" onclick="addSection()">+ Add Section</button>
+    <button class="btn" onclick="saveForm()">Save</button>
+    <hr/>
+    <button class="btn" onclick="downloadExcel()">Download Responses</button>
+  </div>
+
+<script>
+const API = "http://localhost:8001";
+
+function el(tag, attrs={}, children=[]) {
+  const e = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else e.setAttribute(k, v);
+  }
+  (Array.isArray(children)?children:[children]).forEach(c => {
+    if (typeof c === "string") e.appendChild(document.createTextNode(c));
+    else if (c) e.appendChild(c);
+  });
+  return e;
+}
+
+function addField(container, f={key:"", label:"", type:"text", required:false}) {
+  const row = el("div", {class:"row"});
+  const key = el("input", {placeholder:"field key", value:f.key});
+  const label = el("input", {placeholder:"Field label", value:f.label});
+  const type = el("select");
+  ["text","number","date","select","textarea","file"].forEach(t => {
+    const opt = el("option", {value:t}, [t]);
+    if (t===f.type) opt.selected = true;
+    type.appendChild(opt);
+  });
+  const req = el("select");
+  [["false","No"],["true","Yes"]].forEach(([v,txt]) => {
+    const o = el("option",{value:v},[txt]);
+    if ((f.required?"true":"false")===v) o.selected = true;
+    req.appendChild(o);
+  });
+  const opts = el("input", {placeholder:"options (comma)", value:(f.options||[]).join(",")});
+  const remove = el("button",{class:"btn secondary",type:"button"},["Remove"]);
+  remove.onclick = ()=>row.remove();
+  [key,label,type,req,opts,remove].forEach(x=>row.appendChild(x));
+  container.appendChild(row);
+}
+
+function addSection(sec={title:"Untitled Section",fields:[]}) {
+  const wrap = el("div",{class:"section"});
+  const title = el("input",{value:sec.title,class:"section-title"});
+  wrap.appendChild(el("label",{},["Section Title"]));
+  wrap.appendChild(title);
+  const holder = el("div");
+  sec.fields.forEach(f=>addField(holder,f));
+  const addBtn = el("button",{class:"btn secondary",type:"button"},["+ Add Field"]);
+  addBtn.onclick=()=>addField(holder);
+  wrap.appendChild(addBtn);
+  wrap.appendChild(holder);
+  document.getElementById("sections").appendChild(wrap);
+}
+
+async function saveForm(){
+  const key=document.getElementById("builderKey").value.trim();
+  const slug=document.getElementById("slug").value.trim();
+  const title=document.getElementById("title").value.trim();
+  if(!key||!slug||!title){alert("Missing info");return;}
+  const sections=Array.from(document.querySelectorAll(".section")).map(sec=>{
+    const t=sec.querySelector("input").value.trim()||"Untitled";
+    const rows=Array.from(sec.querySelectorAll(".row"));
+    const fields=rows.map(r=>{
+      const elts=r.querySelectorAll("input,select");
+      return {
+        key:elts[0].value,label:elts[1].value,type:elts[2].value,
+        required:elts[3].value==="true",
+        options:(elts[4].value||"").split(",").map(s=>s.trim()).filter(Boolean)
+      };
+    }).filter(f=>f.key&&f.label);
+    return {title:t,fields};
+  });
+  const payload={slug,title,sections};
+  const res=await fetch(`${API}/api/forms`,{
+    method:"POST",
+    headers:{"Content-Type":"application/json","X-Builder-Key":key},
+    body:JSON.stringify(payload)
+  });
+  if(!res.ok){const j=await res.json();alert(j.detail||res.statusText);return;}
+  alert("Saved ✅");
+}
+
+async function downloadExcel(){
+  const key=document.getElementById("builderKey").value.trim();
+  const slug=document.getElementById("slug").value.trim();
+  if(!key||!slug){alert("Enter builder key and slug");return;}
+  fetch(`${API}/api/forms/${slug}/download`,{headers:{"X-Builder-Key":key}})
+  .then(r=>r.ok?r.blob():r.json().then(j=>Promise.reject(j)))
+  .then(blob=>{
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;a.download=`responses_${slug}.xlsx`;
+    document.body.appendChild(a);a.click();a.remove();
+    URL.revokeObjectURL(url);
+  }).catch(e=>alert("Error: "+(e.detail||e)));
+}
+</script>
+</body>
+</html>
